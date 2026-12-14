@@ -23,10 +23,10 @@ The flake exposes:
     package)
 -   `yubi-slsa-pki` --- public SLSA verification certificates (YubiHSM
     variant)
--   `yubi-uefi-pki` --- public UEFI Secure Boot certificates (YubiHSM
-    variant)
--   `enroll-secureboot-keys` --- Secure Boot key enrollment script
-    (bundled with the UEFI PKI material)
+-   `yubi-uefi-pki` --- Tampere UEFI Secure Boot certificates and enrollment files
+-   `yubi-uefi-pki-masdar` --- Masdar UEFI Secure Boot certificates and enrollment files
+-   `enroll-secureboot-keys` --- initial Secure Boot enrollment with Tampere keys
+-   `enroll-secureboot-keys-masdar` --- initial Secure Boot enrollment with Masdar keys
 -   ´nethsm-slsa-pki-tampere´ --- public SLSA verification certificates (NetHSM-Tampere)
 -   `default` → `slsa-pki`
 
@@ -36,8 +36,8 @@ Supported systems: `x86_64-linux`, `aarch64-linux`.
 
 -   `lib.slsaPathsFor <system>` --- canonical Nix store paths for the
     SLSA bundle
--   `lib.yubiUefiPathsFor <system>` --- canonical Nix store paths for
-    the UEFI bundle
+-   `lib.yubiUefiPathsFor <system>` --- canonical Nix store paths for the Tampere UEFI bundle
+-   `lib.yubiUefiMasdarPathsFor <system>` --- canonical Nix store paths for the Masdar UEFI bundle
 
 ### NixOS module (`nixosModules.default`)
 
@@ -188,15 +188,15 @@ in {
 
 ## Enrolling Secure Boot keys
 
-The `enroll-secureboot-keys` package wraps `enroll-secureboot-keys.sh`
-and embeds paths to the UEFI PKI material from `yubi-uefi-pki`. It
-updates `db`, `KEK`, and `PK` EFI variables and **requires** running on
-a system booted in UEFI mode with `sudo` available.
+Both enrollment packages wrap `enroll-secureboot-keys.sh` with the
+public certificates and enrollment files for their site. For initial
+provisioning, run the matching command on a device booted in UEFI Setup
+Mode with `sudo` available. The script writes `db` and `KEK` before
+enrolling `PK`.
 
-Example:
-
-``` bash
-nix run .#enroll-secureboot-keys
+```bash
+nix run .#enroll-secureboot-keys         # Tampere
+nix run .#enroll-secureboot-keys-masdar  # Masdar
 ```
 
 ------------------------------------------------------------------------

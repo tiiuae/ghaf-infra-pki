@@ -11,6 +11,17 @@
         "aarch64-linux"
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f system);
+      uefiPaths =
+        pki:
+        let
+          dir = "${pki}/share/ghaf-infra-pki/uefi";
+        in
+        {
+          inherit dir;
+          PK = "${dir}/PK.pem";
+          KEK = "${dir}/KEK.pem";
+          DB = "${dir}/DB.pem";
+        };
     in
     {
       # 1) Package: put certs into the Nix store
@@ -18,6 +29,25 @@
         system:
         let
           pkgs = import nixpkgs { inherit system; };
+          mkUefiEnroller =
+            name: pki:
+            let
+              paths = uefiPaths pki;
+            in
+            pkgs.writeShellApplication {
+              inherit name;
+              runtimeInputs = with pkgs; [
+                efitools
+                systemd
+                e2fsprogs
+              ];
+              runtimeEnv = {
+                DBPEM = paths.DB;
+                KEKPEM = paths.KEK;
+                PKAUTH = "${paths.dir}/auth/PK.auth";
+              };
+              text = builtins.readFile ./enroll-secureboot-keys.sh;
+            };
         in
         rec {
           slsa-pki = pkgs.stdenvNoCC.mkDerivation {
@@ -46,7 +76,7 @@
           yubi-uefi-pki = pkgs.stdenvNoCC.mkDerivation {
             pname = "ghaf-infra-yubi-uefi-pki";
             version = "0.1.0";
-            src = ./yubi-uefi;
+            src = ./yubi-uefi/tampere;
 
             dontConfigure = true;
             dontBuild = true;
@@ -63,6 +93,11 @@
               description = "Ghaf Infra public UEFI Secure Boot certificates (YubiHSM)";
               platforms = platforms.linux;
             };
+          };
+
+          yubi-uefi-pki-masdar = yubi-uefi-pki.overrideAttrs {
+            pname = "ghaf-infra-yubi-uefi-pki-masdar";
+            src = ./yubi-uefi/masdar;
           };
 
           yubi-slsa-pki = pkgs.stdenvNoCC.mkDerivation {
@@ -106,20 +141,8 @@
             };
           };
 
-          enroll-secureboot-keys = pkgs.writeShellApplication {
-            name = "enroll-secureboot-keys";
-            runtimeInputs = with pkgs; [
-              efitools
-              systemd
-              e2fsprogs
-            ];
-            runtimeEnv = {
-              DBPEM = "${yubi-uefi-pki}/share/ghaf-infra-pki/uefi/DB.pem";
-              KEKPEM = "${yubi-uefi-pki}/share/ghaf-infra-pki/uefi/KEK.pem";
-              PKAUTH = "${yubi-uefi-pki}/share/ghaf-infra-pki/uefi/auth/PK.auth";
-            };
-            text = builtins.readFile ./enroll-secureboot-keys.sh;
-          };
+          enroll-secureboot-keys = mkUefiEnroller "enroll-secureboot-keys" yubi-uefi-pki;
+          enroll-secureboot-keys-masdar = mkUefiEnroller "enroll-secureboot-keys-masdar" yubi-uefi-pki-masdar;
 
           default = self.packages.${system}.slsa-pki;
         }
@@ -127,17 +150,8 @@
 
       lib = {
         # helper: get store paths for a system
-        yubiUefiPathsFor =
-          system:
-          let
-            p = self.packages.${system}.yubi-uefi-pki;
-          in
-          {
-            dir = "${p}/share/ghaf-infra-pki/uefi";
-            PK = "${p}/share/ghaf-infra-pki/uefi/PK.pem";
-            KEK = "${p}/share/ghaf-infra-pki/uefi/KEK.pem";
-            DB = "${p}/share/ghaf-infra-pki/uefi/DB.pem";
-          };
+        yubiUefiPathsFor = system: uefiPaths self.packages.${system}.yubi-uefi-pki;
+        yubiUefiMasdarPathsFor = system: uefiPaths self.packages.${system}.yubi-uefi-pki-masdar;
         slsaPathsFor =
           system:
           let
